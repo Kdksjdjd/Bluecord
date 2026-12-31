@@ -99,6 +99,17 @@ jobs:
           Cert = $GITHUB_WORKSPACE/build-patcher/cert.pem
           EOF
 
+      - name: Instalar dependências
+        run: |
+          mkdir -p tools
+
+          wget -q https://github.com/protocolbuffers/protobuf/releases/download/v32.0/protoc-32.0-linux-x86_64.zip -O protoc.zip
+          unzip -o protoc.zip -d tools/protoc
+
+          wget -q https://github.com/iBotPeaches/Apktool/releases/download/v2.8.1/apktool_2.8.1.jar -O tools/apktool.jar
+
+          echo "$GITHUB_WORKSPACE/tools/protoc/bin" >> "$GITHUB_PATH"
+
       - name: Gerar APK
         run: |
           java -jar patcher/build/libs/BluecordPatcher.jar -v config.ini
