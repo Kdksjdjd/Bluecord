@@ -83,3 +83,4 @@ jobs:
           name: Bluecord-APK
           path: build-patcher/compiled-aligned.apk
           if-no-files-found: error
+ 
