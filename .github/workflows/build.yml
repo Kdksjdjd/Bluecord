@@ -72,6 +72,20 @@ jobs:
               source = p.read_text()
               original = source
 
+                        old = """            if (modsDir.isDirectory) {
+                fixKotlinAndCopy(config, modsDir, blueOutputDir)
+            }"""
+
+              new = """            if (modsDir.isDirectory &&
+                modsDir.canonicalFile != blueOutputDir.canonicalFile) {
+                fixKotlinAndCopy(config, modsDir, blueOutputDir)
+            }"""
+
+              if old not in source:
+                  raise SystemExit("Trecho modsDir nao encontrado no Main.kt")
+
+              source = source.replace(old, new, 1)
+
               for pattern in patterns:
                   source, count = re.subn(pattern, '"y"', source)
                   total += count
