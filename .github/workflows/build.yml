@@ -20,12 +20,16 @@ jobs:
           distribution: temurin
           java-version: '8'
 
-      - name: Baixar e compilar BluecordPatcher
+      - name: Instalar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compilar BluecordPatcher
         run: |
           git clone --depth 1 https://github.com/bluemods/BluecordPatcher.git patcher
           cd patcher
-          chmod +x gradlew
-          ./gradlew jar
+          gradle jar
 
       - name: Instalar Java 17
         uses: actions/setup-java@v4
