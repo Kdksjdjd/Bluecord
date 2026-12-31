@@ -41,61 +41,134 @@ jobs:
           from pathlib import Path
           import re
 
-          # Corrigir o arquivo responsavel pelos downloads
-          p = Path("patcher/src/main/kotlin/com/bluesmods/bluecordpatcher/ExecutableHolder.kt")
+          root = Path("patcher")
+          files = list(root.rglob("*.kt"))
 
-          if not p.exists():
+          if not files:
+              raise SystemExit("Nenhum arquivo Kotlin encontrado")
+
+          diff_files = [
+              p for p in files
+              if p.name == "DiffPatcher.kt"
+          ]
+
+          holder_files = [
+              p for p in files
+              if p.name == "ExecutableHolder.kt"
+          ]
+
+          if not diff_files:
+              raise SystemExit("DiffPatcher.kt nao encontrado")
+
+          if not holder_files:
               raise SystemExit("ExecutableHolder.kt nao encontrado")
 
-          s = p.read_text()
+          total = 0
+          diff_count = 0
 
-          s, count1 = re.subn(
+          patterns = [
               r'\breadln\s*\(\s*\)',
-              '"y"',
-              s
-          )
-
-          s, count2 = re.subn(
               r'\breadLine\s*\(\s*\)',
-              '"y"',
-              s
-          )
+          ]
 
-          if count1 + count2 == 0:
-              raise SystemExit("Nenhuma leitura interativa encontrada em ExecutableHolder.kt")
+          for p in files:
+              source = p.read_text()
+              original = source
 
-          p.write_text(s)
+              for pattern in patterns:
+                  source, count = re.subn(
+                      pattern,
+                      '"y"',
+                      source
+                  )
 
-          print(f"Perguntas corrigidas: {count1 + count2}")
+                  total += count
 
-          # Corrigir Main.kt
-          p = Path("patcher/src/main/kotlin/com/bluesmods/bluecordpatcher/Main.kt")
-          s = p.read_text()
+                  if p.name == "DiffPatcher.kt":
+                      diff_count += count
 
-          install = '        holder.installApk(config.getCompiledAlignedApkFile()).exitOnFailure("Install")\n'
+              if source != original:
+                  p.write_text(source)
+                  print(f"Modificado: {p}")
 
-          if install in s:
-              s = s.replace(install, "")
+          print(f"Total de leituras corrigidas: {total}")
+          print(f"Leituras corrigidas em DiffPatcher: {diff_count}")
 
-          start_marker = "        // Automatically start the app"
-          end_marker = "        // Clean up temporary files..."
+          if diff_count == 0:
+              raise SystemExit(
+                  "Nenhuma chamada readln/readLine encontrada em DiffPatcher.kt"
+              )
 
-          if start_marker in s and end_marker in s:
-              start = s.index(start_marker)
-              end = s.index(end_marker, start)
-              s = s[:start] + s[end:]
+          # Verificar se ainda existem chamadas interativas
+          remaining = []
 
-          p.write_text(s)
+          for p in files:
+              source = p.read_text()
 
-          print("Main.kt preparado.")
+              for pattern in patterns:
+                  if re.search(pattern, source):
+                      remaining.append(str(p))
+
+          if remaining:
+              raise SystemExit(
+                  "Ainda existem chamadas interativas: " +
+                  ", ".join(remaining)
+              )
+
+          # Remover instalacao automatica via ADB
+          main_files = [
+              p for p in files
+              if p.name == "Main.kt"
+          ]
+
+          if not main_files:
+              raise SystemExit("Main.kt nao encontrado")
+
+          for p in main_files:
+              source = p.read_text()
+
+              source = re.sub(
+                  r'^[ \t]*holder\.installApk\(config\.getCompiledAlignedApkFile\(\)\)\.exitOnFailure\("Install"\)\s*\n',
+                  '',
+                  source,
+                  flags=re.MULTILINE
+              )
+
+              start_marker = "        // Automatically start the app"
+              end_marker = "        // Clean up temporary files..."
+
+              if start_marker in source and end_marker in source:
+                  start = source.index(start_marker)
+                  end = source.index(end_marker, start)
+                  source = source[:start] + source[end:]
+
+              p.write_text(source)
+
+          print("Todas as verificacoes foram concluidas.")
           PY
+
+      - name: Verificar correcoes
+        run: |
+          echo "Verificando DiffPatcher..."
+          grep -n -A 8 -B 8 "downloadDiscordApk" \
+            $(find patcher -name DiffPatcher.kt)
+
+          echo "Verificando chamadas readln restantes..."
+          if grep -RnE '\breadln[[:space:]]*\(|\breadLine[[:space:]]*\(' patcher/src; then
+            echo "ERRO: ainda existem chamadas interativas"
+            exit 1
+          else
+            echo "Nenhuma chamada interativa encontrada."
+          fi
 
       - name: Preparar e compilar Patcher
         run: |
           sed -i '/jvmToolchain(8)/d' patcher/build.gradle.kts
 
           cd patcher
-          gradle --no-daemon jar
+          gradle --no-daemon clean jar
+
+          test -f build/libs/BluecordPatcher.jar
 
       - name: Preparar assinatura
         run: |
@@ -139,6 +212,16 @@ jobs:
       - name: Gerar APK
         run: |
           java -jar patcher/build/libs/BluecordPatcher.jar -v config.ini
+
+      - name: Verificar APK
+        run: |
+          if [ ! -f build-patcher/compiled-aligned.apk ]; then
+            echo "APK nao foi encontrado."
+            find build-patcher -type f
+            exit 1
+          fi
+
+          ls -lh build-patcher/compiled-aligned.apk
 
       - name: Enviar APK gerado
         uses: actions/upload-artifact@v4
