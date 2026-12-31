@@ -35,37 +35,48 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/bluemods/BluecordPatcher.git patcher
 
-      - name: Preparar e compilar Patcher
+      - name: Corrigir perguntas interativas
         run: |
-          sed -i '/jvmToolchain(8)/d' patcher/build.gradle.kts
-
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          p = Path("patcher/src/main/kotlin/com/bluesmods/bluecordpatcher/Main.kt")
+          # Corrigir o arquivo responsavel pelos downloads
+          p = Path("patcher/src/main/kotlin/com/bluesmods/bluecordpatcher/ExecutableHolder.kt")
 
           if not p.exists():
-              raise SystemExit("Arquivo Main.kt nao encontrado")
+              raise SystemExit("ExecutableHolder.kt nao encontrado")
 
           s = p.read_text()
 
-          # Substitui leituras interativas por confirmacao automatica
-          patterns = [
+          s, count1 = re.subn(
               r'\breadln\s*\(\s*\)',
+              '"y"',
+              s
+          )
+
+          s, count2 = re.subn(
               r'\breadLine\s*\(\s*\)',
-          ]
+              '"y"',
+              s
+          )
 
-          for pattern in patterns:
-              s = re.sub(pattern, '"y"', s)
+          if count1 + count2 == 0:
+              raise SystemExit("Nenhuma leitura interativa encontrada em ExecutableHolder.kt")
 
-          # Remove instalacao automatica no dispositivo
+          p.write_text(s)
+
+          print(f"Perguntas corrigidas: {count1 + count2}")
+
+          # Corrigir Main.kt
+          p = Path("patcher/src/main/kotlin/com/bluesmods/bluecordpatcher/Main.kt")
+          s = p.read_text()
+
           install = '        holder.installApk(config.getCompiledAlignedApkFile()).exitOnFailure("Install")\n'
 
           if install in s:
               s = s.replace(install, "")
 
-          # Remove inicializacao automatica
           start_marker = "        // Automatically start the app"
           end_marker = "        // Clean up temporary files..."
 
@@ -76,8 +87,12 @@ jobs:
 
           p.write_text(s)
 
-          print("Codigo preparado com sucesso.")
+          print("Main.kt preparado.")
           PY
+
+      - name: Preparar e compilar Patcher
+        run: |
+          sed -i '/jvmToolchain(8)/d' patcher/build.gradle.kts
 
           cd patcher
           gradle --no-daemon jar
