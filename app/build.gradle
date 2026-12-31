@@ -1,9 +1,15 @@
+
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
+apply plugin: 'com.google.protobuf'
 
 android {
     namespace 'com.discord'
-    android.buildFeatures.buildConfig true
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileSdkVersion 34
 
     packagingOptions {
         exclude 'META-INF/DEPENDENCIES'
@@ -36,12 +42,8 @@ android {
         applicationId "com.bluecord"
         versionCode 1
         versionName "1.0"
-
         minSdkVersion 21
-        //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 30
-        compileSdkVersion 34
-
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField "String", "BUILD_TIME", buildTime()
@@ -53,21 +55,24 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+
         release {
             minifyEnabled false
         }
     }
+
     sourceSets {
-        // https://developer.android.com/kotlin/add-kotlin#groovy
         main.java.srcDirs += 'src/main/kotlin'
         main.java.srcDirs += 'src/main/stubs'
         main.java.srcDirs += 'src/main/generated'
+        main.proto.srcDir 'protos'
     }
 
     dependenciesInfo {
         includeInApk false
         includeInBundle false
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
@@ -76,6 +81,22 @@ android {
 
     kotlinOptions {
         jvmTarget = JavaVersion.VERSION_1_8
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = 'com.google.protobuf:protoc:4.32.0'
+    }
+
+    generateProtoTasks {
+        all().each { task ->
+            task.builtins {
+                java {
+                    option 'lite'
+                }
+            }
+        }
     }
 }
 
