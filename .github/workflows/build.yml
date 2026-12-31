@@ -35,7 +35,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/bluemods/BluecordPatcher.git patcher
 
-      - name: Corrigir perguntas interativas
+      - name: Corrigir perguntas e copia de pastas
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -72,20 +72,6 @@ jobs:
               source = p.read_text()
               original = source
 
-                        old = """            if (modsDir.isDirectory) {
-                fixKotlinAndCopy(config, modsDir, blueOutputDir)
-            }"""
-
-              new = """            if (modsDir.isDirectory &&
-                modsDir.canonicalFile != blueOutputDir.canonicalFile) {
-                fixKotlinAndCopy(config, modsDir, blueOutputDir)
-            }"""
-
-              if old not in source:
-                  raise SystemExit("Trecho modsDir nao encontrado no Main.kt")
-
-              source = source.replace(old, new, 1)
-
               for pattern in patterns:
                   source, count = re.subn(pattern, '"y"', source)
                   total += count
@@ -97,16 +83,39 @@ jobs:
                   p.write_text(source)
                   print(f"Modificado: {p}")
 
-          print(f"Total de leituras corrigidas: {total}")
+          print(f"Leituras corrigidas: {total}")
           print(f"Leituras corrigidas em DiffPatcher: {diff_count}")
 
           if diff_count == 0:
               raise SystemExit(
-                  "Nenhuma chamada readln/readLine encontrada em DiffPatcher.kt"
+                  "Nenhuma chamada interativa corrigida em DiffPatcher.kt"
               )
 
           for p in main_files:
               source = p.read_text()
+              original = source
+
+              pattern = re.compile(
+                  r'(?m)^(?P<indent>[ \t]*)'
+                  r'if\s*\(modsDir\.isDirectory\)\s*\{'
+                  r'\s*fixKotlinAndCopy\('
+                  r'config,\s*modsDir,\s*blueOutputDir\)'
+                  r'\s*\}'
+              )
+
+              replacement = (
+                  r'\g<indent>if (modsDir.isDirectory && '
+                  r'modsDir.canonicalFile != blueOutputDir.canonicalFile) {\n'
+                  r'\g<indent>    fixKotlinAndCopy(config, modsDir, blueOutputDir)\n'
+                  r'\g<indent>}'
+              )
+
+              source, count = pattern.subn(replacement, source, count=1)
+
+              if count != 1:
+                  raise SystemExit(
+                      f"Nao foi possivel corrigir modsDir em {p}"
+                  )
 
               source = re.sub(
                   r'^[ \t]*holder\.installApk\(config\.getCompiledAlignedApkFile\(\)\)\.exitOnFailure\("Install"\)\s*\n',
@@ -123,9 +132,11 @@ jobs:
                   end = source.index(end_marker, start)
                   source = source[:start] + source[end:]
 
-              p.write_text(source)
+              if source != original:
+                  p.write_text(source)
+                  print(f"Main corrigido: {p}")
 
-          print("Correcoes concluidas.")
+          print("Todas as correcoes foram aplicadas.")
           PY
 
       - name: Verificar correcoes
@@ -135,9 +146,13 @@ jobs:
           if grep -RnE '\breadln[[:space:]]*\(|\breadLine[[:space:]]*\(' patcher/src; then
             echo "ERRO: ainda existem chamadas interativas"
             exit 1
-          else
-            echo "Nenhuma chamada interativa encontrada."
           fi
+
+          echo "Verificando correcao da pasta mods..."
+
+          grep -Rn -A 3 -B 2 "blueOutputDir.canonicalFile" patcher/src
+
+          echo "Verificacoes concluidas."
 
       - name: Preparar e compilar Patcher
         run: |
