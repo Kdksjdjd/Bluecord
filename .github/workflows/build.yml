@@ -151,7 +151,6 @@ jobs:
           echo "Verificando correcao da pasta mods..."
 
           grep -Rn -A 3 -B 2 "blueOutputDir.canonicalFile" patcher/src
-
           echo "Verificacoes concluidas."
 
       - name: Preparar e compilar Patcher
@@ -207,6 +206,11 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/gradlew"
           ls -l "$GITHUB_WORKSPACE/gradlew"
 
+      - name: Criar pasta generated
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/app/src/main/generated"
+          ls -ld "$GITHUB_WORKSPACE/app/src/main/generated"
+
       - name: Gerar APK
         run: |
           java -jar patcher/build/libs/BluecordPatcher.jar -v config.ini
@@ -218,7 +222,6 @@ jobs:
             find build-patcher -type f
             exit 1
           fi
-
           ls -lh build-patcher/compiled-aligned.apk
 
       - name: Enviar APK gerado
