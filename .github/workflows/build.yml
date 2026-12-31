@@ -47,21 +47,18 @@ jobs:
           if not files:
               raise SystemExit("Nenhum arquivo Kotlin encontrado")
 
-          diff_files = [
-              p for p in files
-              if p.name == "DiffPatcher.kt"
-          ]
-
-          holder_files = [
-              p for p in files
-              if p.name == "ExecutableHolder.kt"
-          ]
+          diff_files = [p for p in files if p.name == "DiffPatcher.kt"]
+          holder_files = [p for p in files if p.name == "ExecutableHolder.kt"]
+          main_files = [p for p in files if p.name == "Main.kt"]
 
           if not diff_files:
               raise SystemExit("DiffPatcher.kt nao encontrado")
 
           if not holder_files:
               raise SystemExit("ExecutableHolder.kt nao encontrado")
+
+          if not main_files:
+              raise SystemExit("Main.kt nao encontrado")
 
           total = 0
           diff_count = 0
@@ -76,12 +73,7 @@ jobs:
               original = source
 
               for pattern in patterns:
-                  source, count = re.subn(
-                      pattern,
-                      '"y"',
-                      source
-                  )
-
+                  source, count = re.subn(pattern, '"y"', source)
                   total += count
 
                   if p.name == "DiffPatcher.kt":
@@ -98,31 +90,6 @@ jobs:
               raise SystemExit(
                   "Nenhuma chamada readln/readLine encontrada em DiffPatcher.kt"
               )
-
-          # Verificar se ainda existem chamadas interativas
-          remaining = []
-
-          for p in files:
-              source = p.read_text()
-
-              for pattern in patterns:
-                  if re.search(pattern, source):
-                      remaining.append(str(p))
-
-          if remaining:
-              raise SystemExit(
-                  "Ainda existem chamadas interativas: " +
-                  ", ".join(remaining)
-              )
-
-          # Remover instalacao automatica via ADB
-          main_files = [
-              p for p in files
-              if p.name == "Main.kt"
-          ]
-
-          if not main_files:
-              raise SystemExit("Main.kt nao encontrado")
 
           for p in main_files:
               source = p.read_text()
@@ -144,16 +111,13 @@ jobs:
 
               p.write_text(source)
 
-          print("Todas as verificacoes foram concluidas.")
+          print("Correcoes concluidas.")
           PY
 
       - name: Verificar correcoes
         run: |
-          echo "Verificando DiffPatcher..."
-          grep -n -A 8 -B 8 "downloadDiscordApk" \
-            $(find patcher -name DiffPatcher.kt)
+          echo "Verificando chamadas interativas..."
 
-          echo "Verificando chamadas readln restantes..."
           if grep -RnE '\breadln[[:space:]]*\(|\breadLine[[:space:]]*\(' patcher/src; then
             echo "ERRO: ainda existem chamadas interativas"
             exit 1
@@ -208,6 +172,11 @@ jobs:
           Key = $GITHUB_WORKSPACE/build-patcher/key.pk8
           Cert = $GITHUB_WORKSPACE/build-patcher/cert.pem
           EOF
+
+      - name: Corrigir permissao do Gradle Wrapper
+        run: |
+          chmod +x "$GITHUB_WORKSPACE/gradlew"
+          ls -l "$GITHUB_WORKSPACE/gradlew"
 
       - name: Gerar APK
         run: |
